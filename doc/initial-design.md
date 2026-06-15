@@ -310,14 +310,18 @@ ops_review_change(id, action, comment?)
 
 #### 组件样式
 
+> 路径参数 `:path` 为组件名称（如 `HomeMenu`），非文件系统路径。OPS 后端维护组件名→文件路径的映射。
+
 ```
 GET    /api/components                    # 列出组件列表及元数据
-GET    /api/components/:path              # 读取组件源码
+GET    /api/components/:path              # 读取组件源码（:path 为组件名）
 POST   /api/components/:path/draft        # 保存样式修改草稿
 POST   /api/components/:path/submit       # 提交样式修改审核
 ```
 
 #### 知识库
+
+> 路径参数 `:path` 为知识库节点的相对路径（如 `常见问答FAQ/入社流程`），不含 `AI-data-source/` 前缀和 `.md` 后缀。OPS 后端自动补全。
 
 ```
 GET    /api/kb/tree                       # 获取知识库目录树
