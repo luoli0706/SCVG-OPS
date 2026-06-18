@@ -3,12 +3,19 @@ package services
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 
 	"scvg-ops/config"
 	"scvg-ops/models"
 
 	"gorm.io/gorm"
 )
+
+var scriptRegexp = regexp.MustCompile(`(?i)<script[^>]*>[\s\S]*?</script>`)
+
+func extractScript(content string) string {
+	return scriptRegexp.FindString(content)
+}
 
 // ComponentListItem 组件列表项
 type ComponentListItem struct {
@@ -54,6 +61,11 @@ func SaveComponentDraft(name, modified, description, author string) (uint, error
 	original, _, err := ReadComponentSource(name)
 	if err != nil {
 		return 0, err
+	}
+
+	// 校验 script 内容是否发生改变
+	if extractScript(original) != extractScript(modified) {
+		return 0, fmt.Errorf("禁止修改组件中的 script 脚本内容")
 	}
 
 	info, err := ResolveComponentPath(name)

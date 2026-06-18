@@ -54,3 +54,6 @@ uploads/
 
 # OPS SQLite data
 backend/data/
+
+# Screenshots
+*.png

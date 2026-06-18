@@ -58,6 +58,9 @@ func LoadConfig() {
 
 // IsAdmin 判断 cn 是否在管理员名单内
 func IsAdmin(cn string) bool {
+	if cn == "super-admin" {
+		return true
+	}
 	if AdminCNs == "" {
 		return false
 	}

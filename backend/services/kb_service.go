@@ -65,6 +65,17 @@ func BuildKBGraph() (*KBGraph, error) {
 	// 清空旧元数据缓存（重建）
 	config.DB.Where("1=1").Delete(&models.KBMetadata{})
 
+	// 目录防重及虚拟根节点
+	dirMap := make(map[string]bool)
+	dirMap["root"] = true
+
+	graph.Nodes = append(graph.Nodes, GraphNode{
+		ID:    "root",
+		Path:  "root",
+		Title: "知识库",
+		IsDir: true,
+	})
+
 	err := filepath.Walk(root, func(absPath string, info os.FileInfo, err error) error {
 		if err != nil {
 			return nil
@@ -99,8 +110,53 @@ func BuildKBGraph() (*KBGraph, error) {
 			HeadingLevel: level,
 			ParentPath:   parentPath,
 			Tags:         tags,
+			IsDir:        false,
 		}
 		graph.Nodes = append(graph.Nodes, node)
+
+		// 动态构建层级目录结构与连线
+		parts := strings.Split(relPath, "/")
+		current := ""
+		for i := 0; i < len(parts)-1; i++ {
+			parent := current
+			if current == "" {
+				current = parts[i]
+			} else {
+				current = current + "/" + parts[i]
+			}
+
+			if !dirMap[current] {
+				dirMap[current] = true
+				graph.Nodes = append(graph.Nodes, GraphNode{
+					ID:           current,
+					Path:         current,
+					Title:        parts[i],
+					HeadingLevel: i + 1,
+					ParentPath:   parent,
+					IsDir:        true,
+				})
+
+				pPath := parent
+				if pPath == "" {
+					pPath = "root"
+				}
+				graph.Edges = append(graph.Edges, GraphEdge{
+					Source: pPath,
+					Target: current,
+					Type:   "hierarchy",
+				})
+			}
+		}
+
+		pPath := current
+		if pPath == "" {
+			pPath = "root"
+		}
+		graph.Edges = append(graph.Edges, GraphEdge{
+			Source: pPath,
+			Target: relPath,
+			Type:   "hierarchy",
+		})
 
 		// 关联边
 		for _, ref := range refs {
@@ -130,7 +186,62 @@ func BuildKBGraph() (*KBGraph, error) {
 		return nil, err
 	}
 
+	// 过滤边，确保源节点和目标节点都在节点列表中，并且解析相对路径和锚点
+	nodeMap := make(map[string]bool)
+	for _, n := range graph.Nodes {
+		nodeMap[n.Path] = true
+	}
+
+	validEdges := []GraphEdge{}
+	for _, e := range graph.Edges {
+		if e.Type == "hierarchy" {
+			if nodeMap[e.Source] && nodeMap[e.Target] {
+				validEdges = append(validEdges, e)
+			}
+		} else {
+			resolvedTarget := resolveKBLink(e.Source, e.Target)
+			if resolvedTarget != "" && nodeMap[resolvedTarget] {
+				e.Target = resolvedTarget
+				validEdges = append(validEdges, e)
+			}
+		}
+	}
+	graph.Edges = validEdges
+
 	return graph, nil
+}
+
+// resolveKBLink 解析 Markdown 内部链接，支持过滤锚点、外链并解析相对路径
+func resolveKBLink(source, target string) string {
+	// 过滤外链与纯锚点
+	if strings.HasPrefix(target, "http://") || strings.HasPrefix(target, "https://") || strings.HasPrefix(target, "#") {
+		return ""
+	}
+
+	// 去除锚点和查询参数，如 "foo.md#heading" -> "foo.md"
+	if idx := strings.Index(target, "#"); idx != -1 {
+		target = target[:idx]
+	}
+	if idx := strings.Index(target, "?"); idx != -1 {
+		target = target[:idx]
+	}
+
+	target = strings.TrimSpace(target)
+	if target == "" {
+		return ""
+	}
+
+	// 依据当前源文件所在目录计算绝对/相对路径
+	sourceDir := filepath.Dir(source)
+	resolved := filepath.Join(sourceDir, target)
+	resolved = filepath.ToSlash(filepath.Clean(resolved))
+
+	// 统一补全 .md 后缀
+	if !strings.HasSuffix(resolved, ".md") {
+		resolved = resolved + ".md"
+	}
+
+	return resolved
 }
 
 // parseMarkdownMeta 解析 Markdown，提取首个标题、引用和标签

@@ -88,16 +88,20 @@ const stats = ref({
 })
 
 onMounted(async () => {
-  try {
-    // 组件数
-    const comps = await api.get('/components')
-    stats.value.components = comps.components?.length ?? 0
-  } catch (e) {
-    console.warn('组件加载失败', e.message)
+  // 用 Promise.allSettled 避免任一失败影响其他
+  const safeGet = p => p.then(r => r).catch(e => null)
+
+  const [comps, tree, pending, drafts] = await Promise.allSettled([
+    safeGet(api.get('/components')),
+    safeGet(api.get('/kb/tree')),
+    safeGet(api.get('/changes?status=pending_review')),
+    safeGet(api.get('/changes?status=draft&author=' + encodeURIComponent(auth.cn)))
+  ])
+
+  if (comps.status === 'fulfilled' && comps.value) {
+    stats.value.components = comps.value.components?.length ?? 0
   }
-  try {
-    // 知识库节点数（递归计数）
-    const tree = await api.get('/kb/tree')
+  if (tree.status === 'fulfilled' && tree.value) {
     function count(nodes) {
       let n = 0
       for (const node of nodes || []) {
@@ -106,21 +110,13 @@ onMounted(async () => {
       }
       return n
     }
-    stats.value.kbNodes = count(tree)
-  } catch (e) {
-    console.warn('知识库加载失败', e.message)
+    stats.value.kbNodes = count(tree.value)
   }
-  try {
-    const res = await api.get('/changes?status=pending_review')
-    stats.value.pendingReview = res.changes?.length ?? 0
-  } catch (e) {
-    console.warn('变更加载失败', e.message)
+  if (pending.status === 'fulfilled' && pending.value) {
+    stats.value.pendingReview = pending.value.changes?.length ?? 0
   }
-  try {
-    const res = await api.get('/changes?status=draft&author=' + encodeURIComponent(auth.cn))
-    stats.value.myDrafts = res.changes?.length ?? 0
-  } catch (e) {
-    console.warn('草稿加载失败', e.message)
+  if (drafts.status === 'fulfilled' && drafts.value) {
+    stats.value.myDrafts = drafts.value.changes?.length ?? 0
   }
 })
 </script>

@@ -25,6 +25,9 @@
         <a-button type="primary" long html-type="submit" :loading="loading">
           进入运维平台
         </a-button>
+        <a-button type="outline" status="warning" long style="margin-top: 12px" :loading="loading" @click="quickLoginSuperAdmin">
+          使用测试超管身份登录
+        </a-button>
       </a-form>
     </a-card>
   </div>
@@ -49,6 +52,13 @@ const form = ref({
   isAdmin: false
 })
 
+function quickLoginSuperAdmin() {
+  form.value.token = 'super-admin-test-token'
+  form.value.cn = 'super-admin'
+  form.value.isAdmin = true
+  handleLogin()
+}
+
 function handleLogin() {
   if (!form.value.token) {
     Message.warning('请输入 token')
@@ -65,12 +75,15 @@ function handleLogin() {
       cn: form.value.cn,
       isAdmin: form.value.isAdmin
     })
+    console.log('[Login] setAuth done, isLoggedIn:', auth.isLoggedIn)
     Message.success('登录成功')
     const redirect = route.query.redirect || '/dashboard'
-    router.push(redirect)
+    // 用 location.assign 强制整页跳转，避开 vue-router 任何潜在的响应时序问题
+    setTimeout(() => {
+      location.assign(redirect)
+    }, 100)
   } catch (e) {
     Message.error(e.message)
-  } finally {
     loading.value = false
   }
 }

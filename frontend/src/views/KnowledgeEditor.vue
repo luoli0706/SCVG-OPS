@@ -96,7 +96,7 @@ function onContentChange() {
 async function load() {
   loading.value = true
   try {
-    const res = await api.get(`/kb/nodes/${encodeURIComponent(path)}`)
+    const res = await api.get(`/kb/nodes?path=${encodeURIComponent(path)}`)
     original.value = res.content
     content.value = res.content
     dirty.value = false
@@ -118,7 +118,7 @@ async function saveDraft() {
   saving.value = true
   try {
     const res = await api.post(
-      `/kb/nodes/${encodeURIComponent(path)}/draft`,
+      `/kb/nodes/draft?path=${encodeURIComponent(path)}`,
       {
         modified: content.value,
         description: `知识库编辑 @ ${new Date().toISOString()}`
@@ -142,7 +142,7 @@ async function submit() {
   }
   try {
     await api.post(
-      `/kb/nodes/${encodeURIComponent(path)}/submit?change_id=${currentChangeId.value}`
+      `/kb/nodes/submit?change_id=${currentChangeId.value}`
     )
     Message.success('已提交审核')
   } catch (e) {

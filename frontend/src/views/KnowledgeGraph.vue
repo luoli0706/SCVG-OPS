@@ -22,7 +22,7 @@
         </a-button>
       </template>
 
-      <a-spin :loading="loading" tip="构建图谱中...">
+      <a-spin :loading="loading" tip="构建图谱中..." class="graph-spin">
         <div ref="graphContainer" class="graph-container"></div>
       </a-spin>
 
@@ -45,6 +45,7 @@ const loading = ref(false)
 const layout = ref('tree')
 const nodes = ref([])
 const edges = ref([])
+const collapsedPaths = ref(new Set())
 let graph = null
 
 async function load() {
@@ -53,53 +54,98 @@ async function load() {
     const res = await api.get('/kb/graph')
     nodes.value = res.nodes || []
     edges.value = res.edges || []
-    await nextTick()
-    renderGraph()
   } catch (e) {
     Message.error('加载图谱失败: ' + e.message)
   } finally {
     loading.value = false
   }
+  await nextTick()
+  renderGraph()
+}
+
+function toggleCollapse(path) {
+  if (collapsedPaths.value.has(path)) {
+    collapsedPaths.value.delete(path)
+  } else {
+    collapsedPaths.value.add(path)
+  }
+  renderGraph()
+}
+
+// 根据 layout 选择配置
+const layoutCfg = {
+  tree: { type: 'dagre', rankdir: 'TB', nodesep: 15, ranksep: 40 },
+  mindmap: { type: 'dagre', rankdir: 'LR', nodesep: 15, ranksep: 40 },
+  force: { type: 'force', preventOverlap: true, linkDistance: 80 }
 }
 
 function renderGraph() {
   if (!graphContainer.value) return
-  if (graph) {
-    graph.destroy()
-    graph = null
-  }
+
+  // 1. 过滤已折叠目录的子孙节点
+  const visibleNodes = nodes.value.filter(n => {
+    if (n.path === 'root') return true
+    for (const cp of collapsedPaths.value) {
+      if (n.path !== cp && n.path.startsWith(cp + '/')) {
+        return false
+      }
+    }
+    return true
+  })
+
+  const visibleNodeIds = new Set(visibleNodes.map(n => n.path))
+
+  // 2. 过滤连线，确保两端节点均可见
+  const visibleEdges = edges.value.filter(
+    e => visibleNodeIds.has(e.source) && visibleNodeIds.has(e.target)
+  )
 
   // 转换数据为 G6 格式
-  const g6Nodes = nodes.value.map(n => ({
-    id: n.path,
-    data: { title: n.title, level: n.heading_level, path: n.path }
-  }))
-  const g6Edges = edges.value.map((e, i) => ({
+  const g6Nodes = visibleNodes.map(n => {
+    const isDir = n.is_dir
+    const title = n.title || n.path
+    const isCollapsed = collapsedPaths.value.has(n.path)
+    let labelText = (isDir ? '📁 ' : '📄 ') + title
+    if (isDir && isCollapsed) {
+      labelText += ' (已折叠)'
+    }
+    return {
+      id: n.path,
+      style: {
+        fill: isDir ? (isCollapsed ? '#e6a817' : '#0f9b8e') : '#16213e',
+        stroke: isDir ? '#e6a817' : '#0f9b8e',
+        labelText: labelText,
+      },
+      data: { title: n.title, level: n.heading_level, path: n.path, isDir: isDir }
+    }
+  })
+
+  const g6Edges = visibleEdges.map((e, i) => ({
     id: `e-${i}`,
     source: e.source,
     target: e.target
   }))
 
-  // 根据 layout 选择配置
-  const layoutCfg = {
-    tree: { type: 'dendrogram', direction: 'TB' },
-    mindmap: { type: 'mindmap', direction: 'H' },
-    force: { type: 'force', preventOverlap: true, linkDistance: 120 }
+  if (graph) {
+    graph.setData({ nodes: g6Nodes, edges: g6Edges })
+    graph.setLayout(layoutCfg[layout.value])
+    graph.render()
+    return
   }
 
   graph = new Graph({
     container: graphContainer.value,
-    autoFit: 'view',
+    width: graphContainer.value.clientWidth,
+    height: graphContainer.value.clientHeight,
+    autoFit: 'center',
+    autoResize: true,
     data: { nodes: g6Nodes, edges: g6Edges },
     node: {
       type: 'rect',
       style: {
         size: [160, 32],
         radius: 4,
-        fill: '#16213e',
-        stroke: '#0f9b8e',
         lineWidth: 1,
-        labelText: d => d.data.title || d.id,
         labelFill: '#e5e5e5',
         labelFontSize: 12,
         labelPlacement: 'center'
@@ -114,13 +160,24 @@ function renderGraph() {
   })
 
   graph.on('node:click', evt => {
-    const path = evt.target.data.path
-    if (path) {
+    const nodeId = evt.target.id
+    const nodeData = graph.getNodeData(nodeId)
+    if (!nodeData || !nodeData.data) return
+
+    const path = nodeData.data.path
+    const isDir = nodeData.data.isDir
+
+    if (path && isDir && path !== 'root') {
+      toggleCollapse(path)
+    } else if (path && !isDir && path !== 'root') {
       // 跳转到编辑器
       const editorPath = path.replace(/\.md$/, '')
       router.push({ name: 'KnowledgeEditor', params: { path: editorPath } })
     }
   })
+
+  window.graph = graph
+  window.toggleCollapse = toggleCollapse
 
   graph.render()
 }
@@ -139,6 +196,10 @@ onMounted(load)
 
 <style scoped>
 .kb-graph { max-width: 1800px; }
+.graph-spin {
+  display: block;
+  width: 100%;
+}
 .graph-container {
   width: 100%;
   height: calc(100vh - 240px);

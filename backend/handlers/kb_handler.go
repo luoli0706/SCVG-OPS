@@ -29,9 +29,9 @@ func KBGraph(c echo.Context) error {
 	return c.JSON(http.StatusOK, graph)
 }
 
-// GetKBNode GET /api/kb/nodes/:path
+// GetKBNode GET /api/kb/nodes
 func GetKBNode(c echo.Context) error {
-	relPath := normalizeKBPath(c.Param("path"))
+	relPath := normalizeKBPath(c.QueryParam("path"))
 	content, path, err := services.ReadKBNode(relPath)
 	if err != nil {
 		return c.JSON(http.StatusNotFound, echo.Map{"error": err.Error()})
@@ -63,9 +63,9 @@ type kbDraftRequest struct {
 	Description string `json:"description"`
 }
 
-// SaveKBDraft POST /api/kb/nodes/:path/draft
+// SaveKBDraft POST /api/kb/nodes/draft
 func SaveKBDraft(c echo.Context) error {
-	relPath := normalizeKBPath(c.Param("path"))
+	relPath := normalizeKBPath(c.QueryParam("path"))
 	var req kbDraftRequest
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, echo.Map{"error": "请求格式错误"})
@@ -134,9 +134,9 @@ func CreateKBNode(c echo.Context) error {
 	})
 }
 
-// DeleteKBNode DELETE /api/kb/nodes/:path
+// DeleteKBNode DELETE /api/kb/nodes
 func DeleteKBNode(c echo.Context) error {
-	relPath := normalizeKBPath(c.Param("path"))
+	relPath := normalizeKBPath(c.QueryParam("path"))
 
 	author := middleware.UserCN(c)
 	if author == "" {

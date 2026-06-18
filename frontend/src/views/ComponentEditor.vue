@@ -74,29 +74,41 @@
         </div>
       </a-card>
 
-      <a-card title="样式源码" class="right-pane">
+      <a-card title="组件源码" class="right-pane">
         <template #extra>
           <a-tag :color="dirty ? 'orange' : 'gray'" size="small">
             {{ dirty ? '已修改' : '未修改' }}
           </a-tag>
         </template>
-        <a-textarea
-          v-model="styleCode"
-          class="code-editor"
-          :auto-size="false"
-          spellcheck="false"
-          @input="onStyleChange"
-        />
+        <a-tabs default-active-key="template" type="card" style="height: 100%;">
+          <a-tab-pane key="template" title="HTML 模板">
+            <a-textarea
+              v-model="templateCode"
+              class="code-editor"
+              :auto-size="false"
+              spellcheck="false"
+            />
+          </a-tab-pane>
+          <a-tab-pane key="style" title="CSS 样式">
+            <a-textarea
+              v-model="styleCode"
+              class="code-editor"
+              :auto-size="false"
+              spellcheck="false"
+              @input="onStyleChange"
+            />
+          </a-tab-pane>
+        </a-tabs>
       </a-card>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '@/utils/api'
-import { buildPreviewHtml, extractTemplate, extractStyle, replaceStyle } from '@/utils/preview'
+import { buildPreviewHtml, extractTemplate, extractStyle, replaceSFCParts } from '@/utils/preview'
 import { Message } from '@arco-design/web-vue'
 import {
   IconRefresh, IconSave, IconSend, IconExclamationCircleFill
@@ -107,6 +119,9 @@ const name = route.params.name
 
 const sourcePath = ref('')
 const originalCode = ref('')
+const templateCode = ref('')
+const originalTemplate = ref('')
+const previewTemplateCode = ref('')
 const styleCode = ref('')
 const originalStyle = ref('')
 const componentInfo = ref(null)
@@ -118,11 +133,23 @@ const previewError = ref('')
 const previewFrame = ref(null)
 
 const previewSrcdoc = computed(() =>
-  buildPreviewHtml(styleCode.value, extractTemplate(originalCode.value))
+  buildPreviewHtml(styleCode.value, previewTemplateCode.value)
 )
 
+let debounceTimer = null
+watch(templateCode, (newVal) => {
+  dirty.value = templateCode.value !== originalTemplate.value || styleCode.value !== originalStyle.value
+  if (debounceTimer) clearTimeout(debounceTimer)
+  debounceTimer = setTimeout(() => {
+    previewTemplateCode.value = newVal
+  }, 500)
+})
+
+watch(styleCode, (newVal) => {
+  dirty.value = templateCode.value !== originalTemplate.value || styleCode.value !== originalStyle.value
+})
+
 function onStyleChange() {
-  dirty.value = styleCode.value !== originalStyle.value
   nextTick(() => {
     const win = previewFrame.value?.contentWindow
     if (win?.__setupStyleHotReload) {
@@ -146,6 +173,9 @@ async function load() {
     componentInfo.value = (comp.components || []).find(c => c.name === name)
     sourcePath.value = src.path
     originalCode.value = src.content
+    originalTemplate.value = extractTemplate(src.content)
+    templateCode.value = originalTemplate.value
+    previewTemplateCode.value = originalTemplate.value
     originalStyle.value = extractStyle(src.content)
     styleCode.value = originalStyle.value
     dirty.value = false
@@ -160,14 +190,15 @@ function reload() {
 }
 
 async function saveDraft() {
-  const newSFC = replaceStyle(originalCode.value, styleCode.value)
+  const newSFC = replaceSFCParts(originalCode.value, templateCode.value, styleCode.value)
   saving.value = true
   try {
     const res = await api.post(
       '/components/' + encodeURIComponent(name) + '/draft',
-      { modified: newSFC, description: '样式编辑 @ ' + new Date().toISOString() }
+      { modified: newSFC, description: '模板与样式编辑 @ ' + new Date().toISOString() }
     )
     currentChangeId.value = res.id
+    originalTemplate.value = templateCode.value
     originalStyle.value = styleCode.value
     originalCode.value = newSFC
     dirty.value = false
@@ -212,6 +243,21 @@ onMounted(load)
 .center-pane :deep(.arco-card-body), .right-pane :deep(.arco-card-body) {
   height: calc(100% - 46px);
   padding: 0;
+}
+.right-pane :deep(.arco-tabs) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.right-pane :deep(.arco-tabs-content) {
+  flex: 1;
+  height: 100%;
+}
+.right-pane :deep(.arco-tabs-content-list) {
+  height: 100%;
+}
+.right-pane :deep(.arco-tabs-pane) {
+  height: 100%;
 }
 .preview-wrap {
   position: relative;

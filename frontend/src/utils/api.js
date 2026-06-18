@@ -19,13 +19,16 @@ api.interceptors.request.use(config => {
 api.interceptors.response.use(
   res => res.data,
   err => {
+    const status = err.response?.status
     const message = err.response?.data?.error || err.message || '请求失败'
-    if (err.response?.status === 401) {
-      // 未登录时清空 token
+
+    // 仅在 401（未认证/无效 token）时跳 login，且不处于登录页
+    if (status === 401 && location.pathname !== '/login') {
       localStorage.removeItem('ops_token')
-      if (location.pathname !== '/login') {
-        location.href = '/login'
-      }
+      localStorage.removeItem('ops_cn')
+      localStorage.removeItem('ops_is_admin')
+      // 用 replace 避免在历史栈里堆积
+      location.replace('/login')
     }
     return Promise.reject(new Error(message))
   }

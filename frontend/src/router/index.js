@@ -38,7 +38,7 @@ const routes = [
         meta: { title: '知识图谱' }
       },
       {
-        path: 'knowledge/:path/edit',
+        path: 'knowledge/:path(.*)/edit',
         name: 'KnowledgeEditor',
         component: () => import('@/views/KnowledgeEditor.vue'),
         meta: { title: '知识库编辑' }
@@ -66,9 +66,11 @@ const router = createRouter({
 
 router.beforeEach((to, from, next) => {
   const auth = useAuthStore()
+  console.log('[Guard]', to.fullPath, 'isLoggedIn:', auth.isLoggedIn, 'cn:', auth.cn, 'token:', auth.token?.slice(0, 20))
   if (to.meta.public) return next()
 
   if (!auth.isLoggedIn) {
+    console.log('[Guard] redirect to login')
     return next({ name: 'Login', query: { redirect: to.fullPath } })
   }
   if (to.meta.adminOnly && !auth.isAdmin) {

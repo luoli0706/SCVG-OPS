@@ -27,11 +27,11 @@ func InitRoutes(e *echo.Echo) {
 	kb := api.Group("/kb", middleware.RequireMember)
 	kb.GET("/tree", handlers.KBTree)
 	kb.GET("/graph", handlers.KBGraph)
-	kb.GET("/nodes/:path", handlers.GetKBNode)
-	kb.POST("/nodes/:path/draft", handlers.SaveKBDraft)
-	kb.POST("/nodes/:path/submit", handlers.SubmitKBDraft)
+	kb.GET("/nodes", handlers.GetKBNode)
+	kb.POST("/nodes/draft", handlers.SaveKBDraft)
+	kb.POST("/nodes/submit", handlers.SubmitKBDraft)
 	kb.POST("/nodes", handlers.CreateKBNode)
-	kb.DELETE("/nodes/:path", handlers.DeleteKBNode)
+	kb.DELETE("/nodes", handlers.DeleteKBNode)
 
 	// ---- 变更管理 ----
 	// 列表与详情：成员可查看
